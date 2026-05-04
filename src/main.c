@@ -63,7 +63,7 @@ int main(int argc, char **argv)
   lv_init();  //lvgl初始化
 
   /*Initialize the HAL (display, input devices, tick) for LVGL*/
-  sdl_hal_init(320, 480); //初始化SDL显示与输入设备设置，创建一个显示屏幕（显示区域）,是默认最基础的区域，宽是320像素，高是480像素
+  sdl_hal_init(320, 240); //初始化SDL显示与输入设备设置，创建目标屏幕尺寸 240x320
 
   /* Run the default demo */
   /* To try a different demo or example, replace this with one of: */
@@ -71,9 +71,10 @@ int main(int argc, char **argv)
   /* - lv_demo_stress(); */
   /* - lv_example_label_1(); */
   /* - etc. */
-  //lv_demo_widgets();
+  ui_init(); //初始化UI界面
 
-  ui_init();
+
+
 
 
   while(1) {
@@ -88,6 +89,8 @@ int main(int argc, char **argv)
 #else
     usleep(sleep_time_ms * 1000);  //window可以延迟微秒
 #endif
+
+    ui_update_time(); //更新时间显示
   }
 
   return 0;

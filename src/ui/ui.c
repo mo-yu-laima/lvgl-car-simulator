@@ -1,211 +1,370 @@
 #include "ui.h"
+#include "time.h"
 
 
 
+/*====================
+* 车速和里程
+====================*/
+//static lv_obj_t* content = NULL;   // 内容区容器
+static lv_obj_t* label_speed = NULL;  // 车速标签
+static lv_obj_t* label_mileage = NULL;  // 里程标签
 
-static void btn_event_cb(lv_event_t * e)
+/*======================
+ * 状态栏组件（蓝牙、WiFi、电池、时间）
+ *======================*/
+static bool bt_connected = false;   // 蓝牙连接状态
+static lv_obj_t* bt_label;  // 蓝牙状态标签
+
+static bool wifi_connected = false; // WiFi连接状态
+static lv_obj_t* wifi_label;    // WiFi状态标签
+static lv_obj_t* battery_icon;  // 电池图标标签
+static lv_obj_t* battery_text;  // 电池百分比文本标签
+static int battery_percent = 100;   // 电池电量百分比（0-100）
+
+static lv_obj_t* time_label;  // 时间标签
+
+
+/*======================
+ * 底部导航栏组件事件回调
+ *======================*/
+static void nav_event_cb(lv_event_t* e)
 {
-    //1. 获取按钮的用户数据
-    char * str = lv_event_get_user_data(e); //获取按钮的用户数据
-    lv_obj_t * btn = lv_event_get_target(e); //获取按钮的事件目标对象
+    const char* name = (const char*)lv_event_get_user_data(e);  // 获取事件用户数据（按钮名称）
 
-    printf("btn_event_cb,%s\n",str);
+    if(name == NULL) return;
 
-    //获取按钮的父类
-    lv_obj_t * parent = lv_obj_get_parent(btn);
-    lv_obj_t * slider = lv_obj_get_child(parent, 1); //获取父类的第二个子对象（滑块）
-
-    //将滑块的位置设置成5
-    lv_slider_set_value(slider, lv_slider_get_value(slider)+10, LV_ANIM_ON);
-
-    //给滑块发送事件
-    lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, NULL);
-
+    printf("[NAV] %s clicked\r\n", name);    // 打印点击的按钮名称
 }
 
-static void slider_event_cb(lv_event_t * e)
+/*======================
+ * 状态栏组件
+ *======================*/
+static lv_obj_t* create_status_bar(lv_obj_t* parent)
 {
-    //1. 获取滑块的用户数据
-    lv_obj_t * slider = lv_event_get_target(e);
-    int value = lv_slider_get_value(slider);
+    // ===== 容器 =====
+    lv_obj_t* bar = lv_obj_create(parent);  // 创建状态栏容器
+    lv_obj_set_size(bar, 360, 40);  // 设置状态栏尺寸
 
-    printf("slider_event_cb,%d\n",value);
+    // 样式
+    lv_obj_set_style_border_width(bar, 0, 0);  // 状态栏无边框
+    lv_obj_set_style_radius(bar, 0, 0);  // 状态栏无圆角
+    lv_obj_set_style_bg_color(bar, lv_palette_main(LV_PALETTE_GREY), LV_PART_MAIN);  // 状态栏背景色(灰色)
+
+    /*========== 左侧：时间 ==========*/
+    time_label = lv_label_create(bar);  // 创建一个表格
+    //没有特殊设置就默认位置在0，0，也就是左上角了
+
+    /* 初始显示 */
+    lv_label_set_text(time_label, "00:00");  // 设置表格文字内容
+
+    lv_obj_set_style_text_color(time_label, lv_color_black(), 0);
+    lv_obj_set_style_text_font(time_label, &lv_font_montserrat_14, 0);
+
+    /*========== 右侧容器（关键）==========*/
+    lv_obj_t* right_cont = lv_obj_create(bar);
+
+    // 尺寸 & 对齐
+    lv_obj_set_size(right_cont, LV_SIZE_CONTENT, LV_SIZE_CONTENT);  // 设置右侧容器尺寸为内容尺寸
+    lv_obj_align(right_cont, LV_ALIGN_RIGHT_MID, -10, 0);  // 右侧容器居中对齐，后向左偏移10px
+
+    // 去样式
+    lv_obj_set_style_bg_opa(right_cont, LV_OPA_TRANSP, LV_PART_MAIN);  // 右侧容器背景透明
+    lv_obj_set_style_border_width(right_cont, 0, 0);     // 右侧容器无边框
+
+    // ===== 开启 Flex 横向布局 =====
+    lv_obj_set_layout(right_cont, LV_LAYOUT_FLEX);  // 设置右侧容器布局为 Flex
+    lv_obj_set_flex_flow(right_cont, LV_FLEX_FLOW_ROW); //设置为横向布局
+
+    // 元素间距
+    lv_obj_set_style_pad_column(right_cont, 8, 0);   // 设置右侧容器元素列间距为8px
+
+    /*========== 蓝牙 ==========*/
+    bt_label = lv_label_create(right_cont); // 创建一个蓝牙状态表格（标签）
+
+    /* 初始状态 */
+    lv_label_set_text(bt_label, LV_SYMBOL_BLUETOOTH);   // 设置蓝牙状态表格文字内容为蓝牙符号
+    lv_obj_set_style_text_color(bt_label, lv_palette_main(LV_PALETTE_RED), LV_PART_MAIN); // 设置蓝牙状态表格文字颜色为红色（未连接状态）
+
+
+    /*========== WiFi ==========*/
+    wifi_label = lv_label_create(right_cont); // 创建一个WiFi状态表格（标签）
+    /* 默认：未连接 */
+    lv_label_set_text(wifi_label, LV_SYMBOL_WIFI);   // 设置WiFi状态表格文字内容为WiFi
+    lv_obj_set_style_text_color(wifi_label, lv_palette_main(LV_PALETTE_RED), LV_PART_MAIN); // 设置WiFi状态表格文字颜色为红色（未连接状态）
+
+    /*========== 电池 ==========*/
+    battery_icon = lv_label_create(right_cont); // 创建一个电池图标标签
+    battery_text = lv_label_create(right_cont); // 创建一个电池百分比文本标签
+
+    /* 初始显示 */
+    lv_label_set_text(battery_icon, LV_SYMBOL_BATTERY_FULL);     // 设置初始电池图标为满电符号
+    lv_label_set_text(battery_text, "100%");    // 设置初始电池百分比文本内容为100%
+    lv_obj_set_style_text_color(battery_text, lv_color_hex(0x90EE90), LV_PART_MAIN);  // 设置初始电池百分比文本颜色为绿色
+    lv_obj_set_style_text_color(battery_icon, lv_color_hex(0x90EE90), LV_PART_MAIN);  // 设置初始电池图标颜色为绿色
+
+    return bar;
 }
-/**
- * @brief 初始化UI界面
- *
- */
+
+
+/*=======================
+ * 1. 状态栏蓝牙状态更新函数
+ *======================*/
+void ui_set_bt_status(bool connected)
+{
+    bt_connected = connected;
+
+    if(bt_label == NULL) return;     // 检查蓝牙状态标签是否存在
+
+    if(bt_connected)     // 如果蓝牙已连接
+    {
+        /* 已连接 */
+        lv_label_set_text(bt_label, LV_SYMBOL_BLUETOOTH);
+        lv_obj_set_style_text_color(bt_label, lv_color_hex(0x00C853), LV_PART_MAIN);     // 绿色表示已连接
+    }
+    else     // 如果蓝牙未连接
+    {
+        /* 未连接 */
+        lv_label_set_text(bt_label, LV_SYMBOL_BLUETOOTH);
+        lv_obj_set_style_text_color(bt_label, lv_palette_main(LV_PALETTE_RED), LV_PART_MAIN);   // 红色表示未连接
+    }
+}
+
+
+/*=======================
+ * 2. 状态栏WiFi状态更新函数
+ *======================*/
+void ui_set_wifi_status(bool connected)
+{
+    wifi_connected = connected;
+
+    if(wifi_label == NULL) return;     // 检查WiFi状态标签是否存在
+
+    if(wifi_connected)     // 如果WiFi已连接
+    {
+        /* 已连接 */
+        lv_label_set_text(wifi_label, LV_SYMBOL_WIFI);
+        lv_obj_set_style_text_color(wifi_label, lv_color_hex(0x00C853), LV_PART_MAIN);  // 绿色表示已连接
+    }
+    else     // 如果WiFi未连接
+    {
+        /* 未连接 */
+        lv_label_set_text(wifi_label, LV_SYMBOL_WIFI);
+        lv_obj_set_style_text_color(wifi_label, lv_palette_main(LV_PALETTE_RED), LV_PART_MAIN); // 红色表示未连接
+    }
+}
+
+
+/*=======================
+ * 3. 状态栏电池状态更新函数
+ *======================*/
+void ui_set_battery(int percent)
+{
+    battery_percent = percent;
+
+    if(battery_icon == NULL || battery_text == NULL || battery_percent < 0 || battery_percent > 100) return;     // 检查电池图标和文本标签是否存在，并且电池百分比在有效范围内
+
+    char buf[8];
+    sprintf(buf, "%d%%", battery_percent);  // 格式化电池百分比(数字)为字符串
+    lv_label_set_text(battery_text, buf);
+
+    /* 图标 + 颜色分段 */
+    if(battery_percent <= 25)    // 如果电池电量小于等于25%
+    {
+        lv_label_set_text(battery_icon, LV_SYMBOL_BATTERY_EMPTY);
+        lv_obj_set_style_text_color(battery_icon, lv_color_hex(0xD32F2F), LV_PART_MAIN); // 红色表示电池电量低
+        lv_obj_set_style_text_color(battery_text, lv_color_hex(0xD32F2F), LV_PART_MAIN); // 红色表示电池电量低
+    }
+    else if(battery_percent <= 50)    // 如果电池电量小于等于50%
+    {
+        lv_label_set_text(battery_icon, LV_SYMBOL_BATTERY_1);
+        lv_obj_set_style_text_color(battery_icon, lv_color_hex(0xF57C00), LV_PART_MAIN); // 黄色表示电池电量中
+        lv_obj_set_style_text_color(battery_text, lv_color_hex(0xF57C00), LV_PART_MAIN); // 黄色表示电池电量中
+    }
+    else if(battery_percent <= 75)    // 如果电池电量小于等于75%
+    {
+        lv_label_set_text(battery_icon, LV_SYMBOL_BATTERY_2);
+        lv_obj_set_style_text_color(battery_icon, lv_color_hex(0xFBC02D), LV_PART_MAIN); // 橙色表示电池电量高
+        lv_obj_set_style_text_color(battery_text, lv_color_hex(0xFBC02D), LV_PART_MAIN); // 橙色表示电池电量高
+    }
+    else     // 如果电池电量小于等于100%
+    {
+        lv_label_set_text(battery_icon, LV_SYMBOL_BATTERY_FULL);
+        lv_obj_set_style_text_color(battery_text, lv_color_hex(0x90EE90), LV_PART_MAIN);  // 薄荷绿色表示电池电量满
+        lv_obj_set_style_text_color(battery_icon, lv_color_hex(0x90EE90), LV_PART_MAIN);  // 薄荷绿色表示电池电量满
+    }
+}
+
+/*======================
+ * 4. 状态栏时间更新函数
+ *======================*/
+void ui_update_time(void)
+{
+    if(time_label == NULL) return;     // 检查时间标签是否存在
+
+    time_t now;
+    struct tm* t;
+
+    time(&now);
+    t = localtime(&now);
+
+    char buf[16];
+    sprintf(buf, "%02d:%02d", t->tm_hour, t->tm_min);
+
+    lv_label_set_text(time_label, buf);
+}
+
+/*======================
+ * 导航栏
+ *======================*/
+
+static lv_obj_t* create_nav_bar(lv_obj_t* parent)
+{
+    lv_obj_t* bar = lv_obj_create(parent);  // 创建导航栏容器
+
+    lv_obj_set_size(bar, 320, 60);  // 设置导航栏大小
+
+    // 样式
+    lv_obj_set_style_bg_color(bar, lv_palette_main(LV_PALETTE_GREY), LV_PART_MAIN);  // 导航栏背景色(灰色)
+    lv_obj_set_style_bg_opa(bar, LV_OPA_70, LV_PART_MAIN);  // 背景不透明度
+    lv_obj_set_style_border_width(bar, 0, 0);  // 去边框
+
+    // Flex布局（横向）
+    lv_obj_set_layout(bar, LV_LAYOUT_FLEX);  // 导航栏布局为Flex
+    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);     // 导航栏按钮布局为横向
+
+    // 平均分布
+    lv_obj_set_flex_align(bar,
+                          LV_FLEX_ALIGN_SPACE_EVENLY,
+                          LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+
+    /*========== 按钮 ==========*/
+    lv_obj_t* btn_music = lv_btn_create(bar);
+    lv_obj_t* btn_car   = lv_btn_create(bar);
+    lv_obj_t* btn_set   = lv_btn_create(bar);
+
+    /*========== 设置名字（关键）==========*/
+    // lv_obj_set_user_data(btn_music, "Music");    // 音乐按钮用户数据
+    // lv_obj_set_user_data(btn_car,   "Car Info");    // 车信息按钮用户数据
+    // lv_obj_set_user_data(btn_set,   "Setting");    // 设置按钮用户数据
+
+    /*========== 绑定事件 ==========*/
+    lv_obj_add_event_cb(btn_music, nav_event_cb, LV_EVENT_CLICKED, "Music");    // 音乐按钮点击事件
+    lv_obj_add_event_cb(btn_car,   nav_event_cb, LV_EVENT_CLICKED, "Car Info");    // 车信息按钮点击事件
+    lv_obj_add_event_cb(btn_set,   nav_event_cb, LV_EVENT_CLICKED, "Setting");    // 设置按钮点击事件
+
+    // 设置大小
+    lv_obj_set_size(btn_music, 80, 40);    // 音乐按钮大小
+    lv_obj_set_size(btn_car,   80, 40);   // 车信息按钮大小
+    lv_obj_set_size(btn_set,   80, 40);    // 设置按钮大小
+
+    // 文本
+    lv_obj_t* l1 = lv_label_create(btn_music);  // 音乐按钮文本
+    lv_label_set_text(l1, "Music");  // 音乐按钮文本内容
+    lv_obj_center(l1);  // 音乐按钮文本居中对齐
+
+    lv_obj_t* l2 = lv_label_create(btn_car);  // 车信息按钮文本
+    lv_label_set_text(l2, "Car Info");  // 车信息按钮文本内容
+    lv_obj_center(l2);  // 车信息按钮文本居中对齐
+
+    lv_obj_t* l3 = lv_label_create(btn_set);  // 设置按钮文本
+    lv_label_set_text(l3, "Setting");  // 设置按钮文本内容
+    lv_obj_center(l3);  // 设置按钮文本居中对齐
+
+    return bar;
+}
+
+
+/*======================
+ * 行车信息页面（车速、里程等）
+ *======================*/
+static lv_obj_t* show_home_page(lv_obj_t* parent)
+{
+
+    lv_obj_t* content = lv_obj_create(parent);  // 创建行车页面（主页面）容器
+
+    lv_obj_set_size(content, 320, 140);  // 设置行车页面（主页面）大小
+
+    lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);  // 行车页面（主页面）背景不透明度
+    lv_obj_set_style_border_width(content, 0, 0);    // 去边框
+
+    /*========== 容器（用于居中布局）==========*/
+    lv_obj_t* cont = lv_obj_create(content);     // 创建内容区容器
+    lv_obj_set_size(cont, 320, 140);    // 设置内容区容器大小（与父容器相同)  方便后续添加其他组件
+    lv_obj_center(cont);     // 内容区容器居中对齐
+
+    lv_obj_set_style_bg_opa(cont, LV_OPA_TRANSP, 0);  // 内容区容器背景不透明度
+    lv_obj_set_style_border_width(cont, 0, 0);    // 去边框
+
+    // Flex布局（竖直）
+    lv_obj_set_layout(cont, LV_LAYOUT_FLEX);     // 内容区容器布局为Flex
+    lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);     // 内容区容器布局为竖直
+
+    lv_obj_set_flex_align(cont,
+                          LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);     // 内容区容器居中对齐
+
+    lv_obj_set_style_pad_row(cont, 10, 0);     // 内容区容器行间距为10px
+
+    /*========== 车速（大号）==========*/
+    label_speed = lv_label_create(cont);     // 创建一个车速标签（标签）
+    lv_label_set_text(label_speed, "80 km/h");     // 设置车速标签内容为80 km/h
+
+    // 放大字体（关键）
+    lv_obj_set_style_text_font(label_speed, &lv_font_montserrat_28, 0);     // 设置车速标签字体为Montserrat-28px
+    lv_obj_set_style_text_color(label_speed, lv_color_black(), 0);     // 设置车速标签字体颜色为黑色
+
+    /*========== 里程（小号）==========*/
+    label_mileage = lv_label_create(cont);   // 创建一个里程标签（标签）
+    lv_label_set_text(label_mileage, "1234 km");     // 设置里程标签内容为1234 km
+
+    lv_obj_set_style_text_font(label_mileage, &lv_font_montserrat_16, 0);     // 设置里程标签字体为Montserrat-16px
+    lv_obj_set_style_text_color(label_mileage, lv_color_hex(0x555555), 0);     // 设置里程标签字体颜色为深灰色
+
+    return content;
+}
+
+/*======================
+ * 主界面创建函数
+ *======================*/
+lv_obj_t* ui_create_home(void)
+{
+    lv_obj_t * scr = lv_screen_active();    // 获取当前主屏幕
+
+    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE); // 禁止scr屏幕滚动
+    lv_obj_set_style_bg_color(scr, (lv_color_t)LV_COLOR_MAKE(0xF5, 0xF5, 0xF5), LV_PART_MAIN);    // 设置背景色为浅灰白
+
+    /*========== 顶端状态栏 ==========*/
+    lv_obj_t* status = create_status_bar(scr);  // 创建状态栏
+    lv_obj_align(status, LV_ALIGN_TOP_MID, 10, 0);  // 状态栏居中对齐，后向右偏移10px
+    lv_obj_clear_flag(status, LV_OBJ_FLAG_SCROLLABLE); // 禁止状态栏滚动
+
+    /*========== 行车信息页面（车速、里程等） ==========*/
+    lv_obj_t* content = show_home_page(scr);
+    lv_obj_align(content, LV_ALIGN_TOP_MID, 0, 40);  // 内容区居中对齐，后向下偏移40px
+    lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE); // 禁止内容区滚动
+
+    /*========== 底部导航栏 ==========*/
+    lv_obj_t* bar = create_nav_bar(scr);     // 创建导航栏
+    lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, 0);  // 导航栏居中对齐
+    lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);  // 禁止导航栏滚动
+
+
+    //ui_set_wifi_status(true); // 测试：默认WiFi已连接
+    //ui_set_bt_status(true); // 测试：默认蓝牙已连接
+    ui_set_battery(110); // 测试：默认电池电量为10%
+
+
+    return scr;
+}
+
+
+/*======================
+ * 6. UI初始化入口
+ *======================*/
 void ui_init(void)
 {
-    /* 基础属性介绍
-
-    // 在大多数情况下，LVGL 控件的 API 函数结构如下：
-    // lv_ + <widget_name> + create(parent)
-    // lv_ + <widget_name> + set + <property>(widget, value)
-    // lv_ + <widget_name> + get + <property>(widget)
-    // lv_ + <widget_name> + add + <property>(widget)
-
-    //1.获取显示区域
-    lv_obj_t * scr = lv_screen_active();
-
-    //2.创建一个新屏幕 => 有默认大小100*100和默认样式边框和圆角
-    lv_obj_t * new_scr = lv_obj_create(scr); //参数scr说明这个新屏幕是scr的子对象，scr是父对象
-
-    //3.创建一个按钮
-    lv_obj_t * btn = lv_button_create(new_scr);
-
-    //3.1 通用（obj）控件的属性设置（obj就是各种控件的通用属性）
-    lv_obj_set_pos(btn, 20, 30);  //按钮btn位置设置
-    lv_obj_set_size(btn, 40, 20); //按钮btn大小设置
-
-    //3.2 某些控件的特殊属性设置（不同控件之间有自己独有的属性设置）
-
-
-    //4. 创建一个滑块
-    lv_obj_t * slider = lv_slider_create(new_scr);
-
-    //4.1 设置滑块的通用属性
-    lv_obj_set_pos(slider, 10, 60);  //滑块slider位置设置
-    lv_obj_set_size(slider, 80, 10); //滑块slider大小设置
-
-    //4.2 设置滑块的特殊属性
-    lv_slider_set_range(slider, 0, 10);   //将滑块设置成11个刻度（刻度越大越丝滑）
-    lv_slider_set_value(slider, 5, LV_ANIM_ON);  //将滑块默认位置设置成5,LV_ANIM_ON表示开启动画,在启动是时候会看到滑块移动到5的位置，LV_ANIM_OFF表示不开启动画
-
-    //5.删除组件
-    //删除组件是会动态释放被删除组件的空间，适合进行有限资源管理的情况
-    //lv_obj_delete(slider);   //直接删除组件，但是有时候不会立即生效（因为该组件可能正在被使用）
-    lv_obj_delete_delayed(slider, 3000); // 延时3秒删除组件
-    //lv_obj_delete_async(slider); // 异步删除组件，不会阻塞主线程,会在下次刷新UI时删除组件
-    //lv_obj_clean(new_scr); // 清除组件内的所有子对象
-    lv_obj_null_on_delete(&slider); // 将组件对应的lv_obj_t指针设置为NULL,防止指针悬空，便于检查组件是否还存在（该API并不会删除组件，需要和前面的delete配合使用）
-
-    */
-
-    /*图层介绍
-    //1.获取显示区域 => 创建一个父级
-    lv_obj_t * scr = lv_screen_active();
-
-    //2.创建一个新屏幕 => 有默认大小100*100和默认样式边框和圆角 => 创建第一个子级
-    lv_obj_t * new_scr1 = lv_obj_create(scr); //参数scr说明这个新屏幕是scr的子对象，scr是父对象
-    lv_obj_set_pos(new_scr1, 20, 20);
-    lv_obj_set_size(new_scr1, 100, 200);
-
-    //3.创建第二个屏幕 => 第二个子级
-    lv_obj_t * new_scr2 = lv_obj_create(scr);
-    lv_obj_set_pos(new_scr2, 30, 30);
-    lv_obj_set_size(new_scr2, 100, 300);
-
-    //4.创建第三个屏幕 => 第三个子级
-    lv_obj_t * new_scr3 = lv_obj_create(scr);
-    lv_obj_set_pos(new_scr3, 40, 40);
-
-    //越年轻默认图层就越靠顶，父级在最底层
-
-    //5.通过编号获取父级的子对象
-    lv_obj_t * child = lv_obj_get_child(scr, 0);   //获取scr的第一个子对象
-    if(child != NULL)
-    {
-        lv_obj_set_pos(child, 50, 50);  //更改第一个子对象的属性
-    }
-
-    //6.改变子级顺序
-    //lv_obj_swap(new_scr3, child);    //交换，new_scr3会成为scr的第一个子对象，new_scr1会成为scr的第二个子对象，new_scr2会成为scr的第三个子对象
-    lv_obj_move_to_index(new_scr3, 0);    //移动，new_scr3会成为scr的第一个子对象，new_scr1会成为scr的第二个子对象，new_scr2会成为scr的第三个子对象
-    */
-
-    /*位置和大小
-    //1.获取显示区域
-    lv_obj_t * scr = lv_screen_active();
-
-    //2.创建一个新屏幕 => 有默认大小100*100和默认样式边框和圆角
-    lv_obj_t * new_scr = lv_obj_create(scr); //参数scr说明这个新屏幕是scr的子对象，scr是父对象
-    lv_obj_set_pos(new_scr, 50, 50);
-    //3.设置新屏幕的属性(类似于前端的盒模型)
-    //3.1. 设置屏幕的边框厚度
-    lv_obj_set_style_border_width(new_scr, 0, LV_PART_MAIN);    //设置屏幕的边框厚度为0
-
-    //3.2. 设置屏幕的圆角
-    lv_obj_set_style_radius(new_scr, 0, LV_PART_MAIN);    //设置屏幕的圆角为0
-
-    //3.3. 设置屏幕的内边距
-    lv_obj_set_style_pad_all(new_scr, 0, LV_PART_MAIN);    //设置屏幕的内边距为0
-    // lv_obj_set_style_pad_left(new_scr, 0, LV_PART_MAIN);    //单独设置屏幕的左边距为0
-    // lv_obj_set_style_pad_right(new_scr, 0, LV_PART_MAIN);    //单独设置屏幕的右边距为0
-    // lv_obj_set_style_pad_top(new_scr, 0, LV_PART_MAIN);    //单独设置屏幕的上边距为0
-    // lv_obj_set_style_pad_bottom(new_scr, 0, LV_PART_MAIN);    //单独设置屏幕的下边距为0
-
-    //4.创建一个按钮
-    lv_obj_t * btn = lv_button_create(new_scr);
-
-    //4.1 设置按钮的位置
-    //lv_obj_set_pos(btn,0,0);    //子元素的位置坐标是相对于父元素的坐标
-    //lv_obj_align(btn,LV_ALIGN_CENTER, 0, 0); //将按钮btn居中对齐到新屏幕new_scr,后面的两个0分别是x,y的偏移量,就是在原居中上的偏移
-    lv_obj_set_align(btn, LV_ALIGN_CENTER); //没有x,y的偏移量,就是居中对齐
-    //4.2 设置按钮的大小
-    lv_obj_set_size(btn, lv_pct(50), lv_pct(50)); //lv_pct(50)表示按钮btn的宽度和高度都是父元素的50%  (常用的大小设置方法)
-    */
-
-    /*样式介绍
-    //1.获取显示区域
-    lv_obj_t * scr = lv_screen_active();
-
-    //2.创建一个新屏幕 => 有默认大小100*100和默认样式边框和圆角
-    lv_obj_t * new_scr = lv_obj_create(scr); //参数scr说明这个新屏幕是scr的子对象，scr是父对象
-
-    //2.1 修改屏幕不同部件的样式
-    lv_obj_set_style_bg_color(new_scr, lv_palette_main(LV_PALETTE_BLUE_GREY), LV_PART_MAIN);    //设置屏幕的背景颜色为蓝色灰色
-    lv_obj_set_style_bg_color(new_scr, lv_palette_main(LV_PALETTE_RED), LV_PART_SCROLLBAR);    //设置屏幕的背景颜色为蓝色
-
-
-    //3. 创建一个超出屏幕限制的按键
-    lv_obj_t * btn = lv_button_create(new_scr);
-    lv_obj_set_pos(btn, 1000, 1000);
-
-    //4. 在主屏幕上创建一个滑块
-    lv_obj_t * slider = lv_slider_create(scr);
-
-    //4.1 修改滑块的样式颜色
-    lv_obj_set_pos(slider, 100, 200);
-    lv_obj_set_size(slider,10,100); //滑块会竖起来
-    lv_obj_set_style_bg_color(slider, lv_palette_main(LV_PALETTE_AMBER), LV_PART_MAIN); //设置滑块主体（滑槽）颜色为黄色
-    lv_obj_set_style_bg_color(slider, lv_palette_main(LV_PALETTE_GREEN), LV_PART_INDICATOR); //设置滑块的滑动部件（滑动后的滑槽）为绿色
-    lv_obj_set_style_bg_color(slider, lv_palette_main(LV_PALETTE_RED), LV_PART_KNOB); //设置滑块的旋钮部件为红色
-
-    //同一个组件在不同状态下可以有不同的样式、
-    //5. 创建一个按钮
-    lv_obj_t * btn1 = lv_button_create(scr);
-
-    //5.1 设置按钮的位置和大小
-    lv_obj_set_pos(btn1,150,200);
-    lv_obj_set_size(btn1,50,20);
-
-    //5.2 设置按钮的样式
-    lv_obj_set_style_bg_color(btn1, lv_palette_main(LV_PALETTE_GREEN),LV_PART_MAIN); //按钮主体颜色为绿色（默认未触发状态）
-    lv_obj_set_style_bg_color(btn1, lv_palette_main(LV_PALETTE_RED), LV_STATE_PRESSED); //按钮被按下后显示为红色
-    */
-
-    //1.获取显示区域
-    lv_obj_t * scr = lv_screen_active();
-
-    //2. 创建一个按钮
-    lv_obj_t * btn = lv_button_create(scr);
-
-    //3. 按钮位置和大小
-    lv_obj_set_pos(btn,LV_PCT(50),LV_PCT(50));
-    lv_obj_set_size(btn,50,20);
-
-    //4. 添加按钮的事件
-    lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_CLICKED, "hello world!");
-
-    //5. 创建一个滑块
-    lv_obj_t * slider = lv_slider_create(scr);
-
-    //5.1 设置滑块的位置和大小
-    lv_obj_set_pos(slider, 100, 200);
-    lv_obj_set_size(slider,100,10);
-
-    //5.2 添加滑块的事件
-    lv_obj_add_event_cb(slider, slider_event_cb, LV_EVENT_VALUE_CHANGED, slider);
-
+    lv_obj_t* home = ui_create_home();  // 创建并且加载主界面（Home）
 }
