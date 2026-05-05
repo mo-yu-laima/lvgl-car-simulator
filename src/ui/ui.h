@@ -2,6 +2,8 @@
 #define UI_H
 
 #include "lvgl/lvgl.h"
+#include "lvgl/src/widgets/calendar/lv_calendar.h"
+#include "time.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
