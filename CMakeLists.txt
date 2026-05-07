@@ -84,6 +84,7 @@ endif()
 
 # Add UI source files
 list(APPEND MAIN_SOURCES src/ui/ui.c)
+list(APPEND MAIN_SOURCES src/AI/AIUI.c)
 
 
 

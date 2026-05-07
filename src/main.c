@@ -27,6 +27,8 @@
 #include "hal/hal.h"
 
 #include "ui/ui.h"
+#include "AI/AIUI.h"
+
 
 /*********************
  *      DEFINES
@@ -72,6 +74,7 @@ int main(int argc, char **argv)
   /* - lv_example_label_1(); */
   /* - etc. */
   ui_init(); //初始化UI界面
+  //car_ui_init(); //初始化AIUI界面
 
 
 
