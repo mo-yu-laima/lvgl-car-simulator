@@ -1,189 +1,153 @@
-# VSCode Simulator project for LVGL
+# LVGL 车机中控 PC 模拟器
 
-[LVGL](https://github.com/lvgl/lvgl) is written mainly for microcontrollers and embedded systems, however you can run the library **on your PC** as well without any embedded hardware. The code written on PC can be simply copied when your are using an embedded system.
+这是一个基于 LVGL 的 PC 端车机中控模拟器项目。项目使用 SDL2 在电脑窗口中运行 LVGL 界面，便于在没有嵌入式硬件的情况下开发、调试和展示车机 UI。
 
-This project is pre-configured for VSCode and should work work on Windows, Linux and MacOs as well. FreeRTOS is also included and can be optionally enabled to better simulate embedded system's behavior. 
+当前默认启动的是一个 `320x240` 分辨率的车机中控界面，入口位于 `src/main.c`，主界面由 `src/car_center` 模块创建。
 
-## Get started
+## 功能概览
 
-### Install SDL and the build tools
+- 使用 SDL2 创建 PC 窗口并接入鼠标、滚轮、键盘输入。
+- 使用 LVGL 绘制车机中控界面。
+- 当前默认界面包含顶部状态、导航区域、车辆信息、快捷控制等内容。
+- 项目保留了多个 UI 模块，方便对比、复用或继续迭代。
+- 可选集成 FreeRTOS，用于更接近嵌入式系统的任务调度模拟。
 
-- **Windows (vcpkg):** `vcpkg install sdl2`  (`vcpkg` can be installed from [https://github.com/microsoft/vcpkg](https://github.com/microsoft/vcpkg)) Also install either MinGW or another compiler and `cmake`.
-- **macOS (Homebrew):** `brew install sdl2 cmake make`  
-- **Linux:**  
-  - **Debian/Ubuntu:** `sudo apt install build-essential cmake libsdl2-dev`  
-  - **Arch:** `sudo pacman -S base-devel cmake sdl2`  
-  - **Fedora:** `sudo dnf install @development-tools cmake SDL2-devel`  
-- **Manual Installation of SDL:** Download from [SDL’s website](https://github.com/libsdl-org/SDL/releases) and place headers/libraries in your project.
-- **Verify Installation:** `sdl2-config --version`, `cmake --version`, `gcc --version`, `g++ --version` (should return the installed version).  
+## 目录结构
 
-### Get the PC project
-
-Clone the PC project and the related sub modules:
-
-```bash
-git clone --recursive https://github.com/lvgl/lv_port_pc_vscode
+```text
+.
+├── CMakeLists.txt              # CMake 构建入口
+├── lv_conf.h                   # LVGL 主配置文件
+├── manifest.json               # LVGL 项目元信息
+├── simulator.code-workspace    # VSCode 工作区配置
+├── src
+│   ├── main.c                  # 默认非 FreeRTOS 程序入口
+│   ├── hal                     # SDL 显示与输入适配
+│   ├── car_center              # 当前默认车机中控 UI
+│   ├── ui                      # 备用/历史车机 UI 模块
+│   ├── AI                      # 备用简化车机 UI 模块
+│   ├── freertos_main.c         # FreeRTOS 模式入口示例
+│   └── freertos                # FreeRTOS POSIX 端口相关代码
+├── lvgl                        # LVGL 源码、示例和 demos
+├── SDL2-2.32.10                # 本地 SDL2 包
+├── FreeRTOS                    # FreeRTOS Kernel
+└── config
+    └── FreeRTOSConfig.h        # FreeRTOS 配置
 ```
 
-## Usage
+## 环境要求
 
-### Visual Studio Code
+需要准备以下工具：
 
-1. Be sure you have installed [SDL and the build tools](#install-sdl-and-the-build-tools)
-2. Open the project by double clicking on `simulator.code-workspace` or opening it with `File/Open Workspace from File`
-3. Install the recommended plugins
-4. Click the Run and Debug page on the left, and select `Debug LVGL demo with gdb` from the drop-down on the top. Like this:
-![image](https://github.com/lvgl/lv_port_pc_vscode/assets/7599318/f527b235-5718-4949-b5f0-bd807b3a64ba)
-5. Click the Play button or hit F5 to start debugging.
+- CMake
+- Ninja 或 Make
+- MinGW GCC / G++ 或其他 C/C++ 编译器
+- SDL2
 
-#### ArchLinux User
+当前本地工程已经带有 `SDL2-2.32.10`、`lvgl` 和 `FreeRTOS` 目录。Windows 下可配合仓库外层的本地 CMake / MinGW 工具链使用。
 
-VSCode does not officially provide an installation package under Arch, you need to use the AUR manager `paru` to install it.
-The command is as follows:
+## 构建与运行
 
-```bash
-paru -S visual-studio-code-bin
-```
+在项目根目录执行：
 
-#### macOS
-
-Apple's default clang does not support the `-fsanitize=leak` flag.
-
-to build using the latest version of clang from homebrew, do the following:
-
-1. `brew install llvm`
-
-2. cmd+shift+p and run `Cmake: select a kit`, then `[Scan for kits]`
-
-3. then cmd+shift+p and run `Cmake: select a kit`, select the version of clang you just installed from homebrew (it should say `Using compilers C=/opt/homebrew/opt/llvm/bin/clang ...`)
-
-4. reconfigure by running cmd+shift+p `Cmake: Configure`
-
-5. build using [step 4 above](#visual-studio-code)
-
-### FreeRTOS configuration
-To correctly configure the project, the RTOS (Real-Time Operating System) requires a significant amount of heap memory, especially when debugging an SDL (Simple DirectMedia Layer) window application. In this project, the heap memory has been experimentally set to **512 MB**.
-
-```c
-#define configTOTAL_HEAP_SIZE ( ( size_t ) ( 512 * 1024 * 1024 ) )  // 512 MB Heap
-```
-This configuration ensures that the SDL window is displayed in a timely manner. If this value is reduced, it may cause significant delays in the SDL window's appearance. If the allocated heap memory is too small, the window may fail to appear altogether.
-Therefore, it is crucial to allocate sufficient heap memory to ensure smooth execution and debugging experience.
-
-### Enable FreeRTOS 
-To enable the rtos part of this project select in lv_conf.h `#define LV_USE_OS   LV_OS_NONE` to `#define LV_USE_OS  LV_OS_FREERTOS`
-Additionaly you have to enable the compilation of all FreeRTOS Files by turning on the `option(USE_FREERTOS "Enable FreeRTOS" OFF)` in the CMakeLists.txt file or
-by enabling the same flag from the command line when bootstrapping `cmake`:
-
-```bash
-cmake -B build -DUSE_FREERTOS=ON
-```
-
-### CMake
-
-This project uses CMake under the hood which can be used without Visula Studio Code too. Just type these in a Terminal when you are in the project's root folder:
-
-```bash
-mkdir build
-cd build
-cmake ..
-make -j
-```
-
-## Run demos and examples
-
-By default, the widgets demo (`lv_demo_widgets()`) will run. If you want to run a different demo or example from the LVGL library,
-simply replace the demo function call in the code with another one—such as `lv_demo_benchmark()` or `lv_example_label_1()`.
-
-```c
-int main(int argc, char **argv)
-{
-  /* ... */
-  /* Run the default demo */
-  /* To try a different demo or example, replace this with one of: */
-  /* - lv_demo_benchmark(); */
-  /* - lv_demo_stress(); */
-  /* - lv_example_label_1(); */
-  /* - etc. */
-  lv_demo_widgets(); 
-
-  while(1) {
-      /* ... */
-  }
-  return 0;
-}
-```
-
-## Optional library
-
-There are also FreeType and FFmpeg support. You can install these according to the followings:
-
-### Linux
-
-```bash
-# FreeType support
-wget https://kumisystems.dl.sourceforge.net/project/freetype/freetype2/2.13.2/freetype-2.13.2.tar.xz
-tar -xf freetype-2.13.2.tar.xz
-cd freetype-2.13.2
-make
-make install
-```
-
-```bash
-# FFmpeg support
-git clone https://git.ffmpeg.org/ffmpeg.git ffmpeg
-cd ffmpeg
-git checkout release/6.0
-./configure --disable-all --disable-autodetect --disable-podpages --disable-asm --enable-avcodec --enable-avformat --enable-decoders --enable-encoders --enable-demuxers --enable-parsers --enable-protocol='file' --enable-swscale --enable-zlib
-make
-sudo make install
-```
-### (RT)OS support
-Works with any OS like pthred, Windows, FreeRTOS, etc. It has build in support for FreeRTOS. 
-
-## Test
-This project is configured for [VSCode](https://code.visualstudio.com) and is tested on: 
-- Ubuntu Linux 
-- Windows WSL (Ubuntu Linux)
-
-It requires a working version of GCC, GDB and make in your path.
-
-To allow debugging inside VSCode you will also require a GDB [extension](https://marketplace.visualstudio.com/items?itemName=webfreak.debug) or other suitable debugger. All the requirements, build and debug settings have been pre-configured in the [.workspace](simulator.code-workspace) file.
-
-The project can use **SDL** but it can be easily relaced by any other built-in LVGL dirvers.
-
-## Integration with LVGL Pro
-
-This project supports integration with LVGL Pro projects for UI development.
-
-### Setup
-
-1. Configure CMake with your LVGL Pro project folder:
-
-```bash
-cmake -B build -DLVGL_PRO_PROJECT_DIR=<path-to-lvgl-pro-project>
-```
-
-Build your project:
-
-```bash
+```powershell
+cmake -B build
 cmake --build build
 ```
 
-### Usage in Code
+构建完成后，可直接运行：
 
-In your main.c, include the UI header from your LVGL Pro project and replace the default demo with your screen.
+```powershell
+.\bin\main.exe
+```
+
+也可以使用 CMake 中定义的 `run` 目标：
+
+```powershell
+cmake --build build --target run
+```
+
+默认构建产物输出到 `bin` 目录。
+
+## 当前运行入口
+
+默认入口文件是 `src/main.c`。当前主要流程如下：
+
+1. 调用 `lv_init()` 初始化 LVGL。
+2. 调用 `sdl_hal_init(320, 240)` 创建 SDL 窗口和输入设备。
+3. 清理当前活动屏幕。
+4. 调用 `car_center_ui_create(lv_screen_active())` 创建车机中控主界面。
+5. 在循环中调用 `lv_timer_handler()` 驱动 LVGL 刷新和事件处理。
+
+如果要切换到其他 demo 或 UI，请先检查 `src/main.c` 当前调用的初始化函数。
+
+## 主要模块说明
+
+### `src/hal`
+
+负责 SDL HAL 初始化，包括：
+
+- 创建 SDL 窗口。
+- 绑定鼠标、鼠标滚轮和键盘输入。
+- 设置鼠标光标图片。
+- 设置 LVGL 默认显示和输入 group。
+
+### `src/car_center`
+
+当前默认主界面模块。对外接口是：
 
 ```c
-#include "ui.h"
-
-int main(void) {
-
-    /*Initialization code for LVGL*/
-    
-    /* Initialize the LVGL Pro UI */
-    ui_init("<path-to-lvgl-pro-project>");
-    
-    /* ... rest of your application ...*/
-}
+lv_obj_t * car_center_ui_create(lv_obj_t * parent);
 ```
+
+该模块面向 `320x240` 紧凑屏幕设计，适合作为车机中控页面的基础。
+
+### `src/ui` 和 `src/AI`
+
+这两个目录中保留了已有的车机 UI 实现，包含状态栏、应用页、音乐、空调、灯光、CAN、电池、环境等页面或简化页面示例。它们当前仍会被 CMake 编译，但默认入口没有启动这些界面。
+
+## 当前 LVGL 配置
+
+`lv_conf.h` 中当前关键配置包括：
+
+- `LV_COLOR_DEPTH 32`
+- `LV_USE_OS LV_OS_NONE`
+- `LV_USE_PERF_MONITOR 0`
+
+项目当前默认不启用 FreeRTOS，使用普通循环调用 `lv_timer_handler()`。
+
+## 启用 FreeRTOS
+
+如果需要使用 FreeRTOS，需要同时修改 CMake 选项和 LVGL 配置。
+
+配置 CMake：
+
+```powershell
+cmake -B build -DUSE_FREERTOS=ON
+```
+
+并在 `lv_conf.h` 中将：
+
+```c
+#define LV_USE_OS   LV_OS_NONE
+```
+
+改为：
+
+```c
+#define LV_USE_OS   LV_OS_FREERTOS
+```
+
+FreeRTOS 配置文件位于 `config/FreeRTOSConfig.h`。当前 heap 设置较大，用于保证 SDL 窗口调试时有足够内存。
+
+## 开发提示
+
+- 新增 `.c` 源文件后，通常需要同步加入 `CMakeLists.txt`。
+- 修改默认启动界面时，优先查看 `src/main.c`。
+- 修改显示尺寸时，需要同时关注 `sdl_hal_init(width, height)` 和具体 UI 模块的布局尺寸。
+- `build/` 和 `bin/` 是构建产物目录，不建议提交。
+- `lvgl`、`SDL2-2.32.10`、`FreeRTOS` 是项目依赖目录，除非明确需要升级或适配，不建议大范围修改。
+
+## 许可证
+
+原始 LVGL PC 模拟器项目和相关依赖保留各自许可证。项目根目录中包含 `licence.txt`，第三方依赖目录中也包含对应许可证文件。

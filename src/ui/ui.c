@@ -11,15 +11,16 @@ static lv_obj_t* label_mileage = NULL;  // 里程标签
  * 状态栏组件（蓝牙、WiFi、电池、时间）
  *======================*/
 static bool bt_connected = false;   // 蓝牙连接状态
-static lv_obj_t* bt_label;  // 蓝牙状态标签
+static lv_obj_t* bt_label = NULL;  // 蓝牙状态标签
 
 static bool wifi_connected = false; // WiFi连接状态
-static lv_obj_t* wifi_label;    // WiFi状态标签
-static lv_obj_t* battery_icon;  // 电池图标标签
-static lv_obj_t* battery_text;  // 电池百分比文本标签
+static lv_obj_t* wifi_label = NULL;    // WiFi状态标签
+static lv_obj_t* battery_icon = NULL;  // 电池图标标签
+static lv_obj_t* battery_text = NULL;  // 电池百分比文本标签
 static int battery_percent = 100;   // 电池电量百分比（0-100）
 
-static lv_obj_t* time_label;  // 时间标签
+static lv_obj_t* time_label = NULL;  // 时间标签
+
 typedef struct {
     lv_obj_t* calendar;
     lv_obj_t* title;
@@ -31,13 +32,13 @@ typedef struct {
 /*======================
  * 底部导航栏组件
  *======================*/
-static lv_obj_t* page_app;
-static lv_obj_t* page_set;
-static lv_obj_t* page_music;
+static lv_obj_t* page_app = NULL;
+static lv_obj_t* page_set = NULL;
 
 /*======================
  * 应用页面组件
  *======================*/
+static lv_obj_t* page_music = NULL;
 static lv_obj_t* page_ac = NULL;
 static lv_obj_t* page_light = NULL;
 static lv_obj_t* page_can = NULL;
@@ -47,11 +48,9 @@ static lv_obj_t* page_env = NULL;
 /*======================
  * 音乐页面组件
  *======================*/
-static lv_obj_t* music_label_state;
-static lv_obj_t* music_bar;
-static lv_obj_t* play_label;
+static lv_obj_t* music_bar = NULL;
+static lv_obj_t* play_label = NULL;
 static int music_playing = 0;
-static int music_progress = 0;
 
 /*======================
  * 空调AC页面组件
@@ -90,10 +89,10 @@ static int env_temp = 26;
 static int env_humi = 55;
 static int weather_type = 0; // 0=Sunny 1=Cloudy 2=Rain
 
-static lv_obj_t* label_temp;
-static lv_obj_t* label_weather;
-static lv_obj_t* label_humi;
-static lv_obj_t* label_air;
+static lv_obj_t* label_temp = NULL;
+static lv_obj_t* label_weather = NULL;
+static lv_obj_t* label_humi = NULL;
+static lv_obj_t* label_air = NULL;
 
 /*======================
  * 按钮组件样式

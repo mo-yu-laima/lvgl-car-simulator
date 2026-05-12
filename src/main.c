@@ -28,6 +28,7 @@
 
 #include "ui/ui.h"
 #include "AI/AIUI.h"
+#include "car_center/car_center_ui.h"
 
 
 /*********************
@@ -73,8 +74,12 @@ int main(int argc, char **argv)
   /* - lv_demo_stress(); */
   /* - lv_example_label_1(); */
   /* - etc. */
-  ui_init(); //初始化UI界面
+  //ui_init(); //初始化UI界面
   //car_ui_init(); //初始化AIUI界面
+
+  lv_obj_clean(lv_screen_active());
+car_center_ui_create(lv_screen_active());
+
 
 
 
@@ -93,7 +98,7 @@ int main(int argc, char **argv)
     usleep(sleep_time_ms * 1000);  //window可以延迟微秒
 #endif
 
-    ui_update_time(); //更新时间显示
+    //ui_update_time(); //更新时间显示
   }
 
   return 0;
